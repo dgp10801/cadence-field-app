@@ -1,16 +1,41 @@
 {
   "routes": [
-    { "route": "/.auth/login/github", "statusCode": 404 },
-    { "route": "/.auth/login/twitter", "statusCode": 404 },
-    { "route": "/api/*", "allowedRoles": ["field"] },
-    { "route": "/*", "allowedRoles": ["field"] }
+    {
+      "route": "/.auth/login/github",
+      "statusCode": 404
+    },
+    {
+      "route": "/.auth/login/twitter",
+      "statusCode": 404
+    },
+    {
+      "route": "/api/*",
+      "allowedRoles": [
+        "field"
+      ]
+    },
+    {
+      "route": "/*",
+      "allowedRoles": [
+        "field"
+      ]
+    }
   ],
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/assets/*", "/*.png", "/*.svg", "/*.webmanifest", "/sw.js", "/workbox-*.js"]
+    "exclude": [
+      "/assets/*",
+      "/*.png",
+      "/*.svg",
+      "/*.webmanifest",
+      "/sw.js",
+      "/workbox-*.js"
+    ]
   },
   "responseOverrides": {
-    "401": { "redirect": "/.auth/login/aad?post_login_redirect_uri=/", "statusCode": 302 }
-  },
-  "platform": { "apiRuntime": "node:20" }
+    "401": {
+      "redirect": "/.auth/login/aad?post_login_redirect_uri=/",
+      "statusCode": 302
+    }
+  }
 }

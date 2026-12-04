@@ -2,17 +2,37 @@
 
 Installable web app (PWA) for Cadence Home Technology walkthroughs: client details, discovery questions, room-by-room notes and photos, and an AI-drafted good/better/best proposal built only from your own catalog and pricing.
 
-- `app/` – React + Vite PWA. Jobs, photos, catalog and settings live on the device (IndexedDB), so walkthroughs work offline.
-- `api/` – Azure Functions. `POST /api/proposal` sends the walkthrough, catalog and settings to the model and returns the draft, fit checks and open questions.
+- `app/` – React + Vite PWA, deployed by the Static Web App workflow. Works offline: everything saves on the device first.
+- `functions/` – Azure Function App, linked to the Static Web App as its `/api` backend:
+  - **Sync**: jobs, photos, catalog and settings in one storage account, so everyone signed in shares the same walkthroughs and prices. Latest save wins, per job.
+  - **Drafts**: the phone starts a draft and checks back every few seconds; a queue-triggered worker calls the model, so drafts can take minutes. The model picks items, quantities and hours; the code does all pricing.
+- `infra/` – Cloud Shell scripts to create and deploy the backend.
 
-## Azure setup (one time)
+## Setup (one time)
 
-1. **Create a Static Web App** (Free plan) in the Azure portal, connected to this repo, branch `main`.
-   Build details: preset **React**, App location `app`, Api location `api`, Output location `dist`.
-   Azure commits a workflow file; every push to `main` then deploys.
-2. **Limit access to you and Jordan.** Static Web App → Role management → Invite: provider *Microsoft Entra ID*, each person's email, role `field`. Open the invite link signed in as that person. Everyone else is turned away.
-3. **Add the AI key.** Settings → Environment variables: `ANTHROPIC_API_KEY` (from console.anthropic.com). Optional `MODEL` (defaults to `claude-sonnet-5-5`).
-4. **Custom domain** (optional): `app.cadencehometech.com` under Custom domains.
+1. **Static Web App** (Standard plan) connected to this repo, branch `main`: App location `app`, Api location empty, Output `dist`.
+2. **Invite people**: Static Web App → Role management → Invite, provider *Microsoft Entra ID*, each person's sign-in address (their UPN, not an alias), role `field`.
+3. **Backend**: in Azure Cloud Shell (Bash):
+
+   ```bash
+   git clone https://github.com/dgp10801/cadence-field-app && cd cadence-field-app
+   RG=<resource group of the static web app> SWA=<static web app name> bash infra/setup.sh
+   ```
+
+   It asks for your Claude API key, creates a storage account and a Flex Consumption Function App, deploys `functions/`, and links it to the Static Web App. Optional: `LOCATION=` (default `centralus`), `MODEL=`.
+
+## Deploying changes
+
+- `app/` deploys on every push to `main` (GitHub Actions).
+- `functions/`: pull the latest in Cloud Shell, then `RG=<rg> FUNC=<function app> bash infra/deploy-functions.sh` (the names are printed at the end of setup).
+
+## Settings on the Function App
+
+| Name | Value |
+| --- | --- |
+| `DATA_STORAGE` | Storage account connection string (set by setup) |
+| `ANTHROPIC_API_KEY` | Claude API key from the Claude Console |
+| `MODEL` | Optional; defaults to `claude-sonnet-5-5` |
 
 ## Install on a phone
 
@@ -21,10 +41,10 @@ Installable web app (PWA) for Cadence Home Technology walkthroughs: client detai
 
 ## Notes
 
+- The badge in the top bar shows sync state; tap it to sync now. Walkthroughs made offline upload when the phone is back online.
 - Fill in the **Catalog** (cost, price, key specs) and **Settings** (labor rate, fees, tax, deposit) before your first real draft. Items without a price show as `[PRICE]`.
-- Data stays on each device in this version. Treat a drafted proposal as the record: copy it into the proposal template.
-- If drafts time out, move `api/` to a standalone Function App and link it to the Static Web App ("Bring your own functions"), which allows longer requests.
+- Logs: turn on Application Insights for the Function App.
 
 ## Next versions
 
-Cloud sync between devices, voice notes with transcription, photos sent to the model, design calculators, install checklists and handoff sheets, and customer e-signature.
+Voice notes with transcription, photos sent to the model, design calculators, install checklists and handoff sheets, and customer e-signature.

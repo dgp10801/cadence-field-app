@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, uid } from '../db.js';
+import { db, uid, markConfigDirty } from '../db.js';
+import { syncSoon } from '../sync.js';
 import { Top } from '../App.jsx';
 
 const money = (n) => (n == null || n === '' ? '—' : `$${Number(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
@@ -17,6 +18,7 @@ export default function Catalog() {
     const row = { ...edit, cost: num(edit.cost), price: num(edit.price), name: edit.name.trim() };
     if (!row.name) return;
     await db.catalog.put(row.id ? row : { ...row, id: uid() });
+    await markConfigDirty('catalog'); syncSoon();
     setEdit(null);
   }
 
@@ -40,6 +42,7 @@ export default function Catalog() {
         cost: r.cost == null || r.cost === '' ? null : Number(r.cost), price: r.price == null || r.price === '' ? null : Number(r.price)
       }));
       await db.catalog.bulkPut(clean);
+      await markConfigDirty('catalog'); syncSoon();
       setMsg(`Imported ${clean.length} items.`);
     } catch (err) { setMsg(`Import failed: ${err.message}`); }
   }
@@ -72,7 +75,7 @@ export default function Catalog() {
               <button className="btn pri" type="submit">Save</button>
               <button className="btn ghost" type="button" onClick={() => setEdit(null)}>Cancel</button>
               <span className="grow" />
-              {edit.id && <button className="btn danger" type="button" onClick={async () => { await db.catalog.delete(edit.id); setEdit(null); }}>Delete</button>}
+              {edit.id && <button className="btn danger" type="button" onClick={async () => { await db.catalog.delete(edit.id); await markConfigDirty('catalog'); syncSoon(); setEdit(null); }}>Delete</button>}
             </div>
           </form>
         )}

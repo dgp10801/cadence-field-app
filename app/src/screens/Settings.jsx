@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { db, getSettings } from '../db.js';
+import { db, getSettings, markConfigDirty } from '../db.js';
+import { syncSoon } from '../sync.js';
 import { Top } from '../App.jsx';
 
 const FIELDS = [
@@ -19,6 +20,7 @@ export default function Settings() {
   async function save(e) {
     e.preventDefault();
     await db.settings.bulkPut(FIELDS.map(([k]) => ({ key: k, value: s[k] === '' || s[k] == null ? null : Number(s[k]) })));
+    await markConfigDirty('settings'); syncSoon();
     setSaved(true); setTimeout(() => setSaved(false), 1800);
   }
 
@@ -37,11 +39,11 @@ export default function Settings() {
             ))}
             <div className="row">
               <button className="btn pri" type="submit">Save</button>
-              {saved && <span className="muted" role="status">Saved on this device.</span>}
+              {saved && <span className="muted" role="status">Saved. Syncing to everyone.</span>}
             </div>
           </form>
         )}
-        <p className="muted">Jobs, photos, catalog and settings are stored on this device. Cloud sync between your phone and Jordan's is planned for the next version; until then, use Export in the Catalog to copy your catalog to another device.</p>
+        <p className="muted">Jobs, photos, catalog and settings save on this device first and sync to the cloud when you're online, so everyone signed in sees the same walkthroughs and prices. If two people edit the same walkthrough at once, the most recent save wins.</p>
       </main>
     </>
   );

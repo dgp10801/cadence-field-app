@@ -1,0 +1,11 @@
+{
+  "name": "cadence-field-functions",
+  "version": "0.2.0",
+  "private": true,
+  "main": "src/functions/*.js",
+  "dependencies": {
+    "@azure/functions": "^4.17.1",
+    "@azure/storage-blob": "^12.34.0",
+    "@azure/storage-queue": "^12.32.0"
+  }
+}

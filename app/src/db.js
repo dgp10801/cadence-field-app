@@ -11,6 +11,30 @@ db.version(1).stores({
   settings: 'key'
 });
 
+// v2: sync. dirty = 1 means the device has changes the cloud hasn't seen.
+// Photos: synced = 1 once uploaded, deleted = 1 while a delete waits to reach the cloud.
+db.version(2).stores({
+  jobs: 'id, updatedAt, status, dirty',
+  photos: 'id, jobId, roomId, createdAt, synced',
+  catalog: 'id, category, name',
+  settings: 'key',
+  meta: 'key'
+}).upgrade(async (tx) => {
+  await tx.table('jobs').toCollection().modify((j) => { j.dirty = 1; });
+  await tx.table('photos').toCollection().modify((p) => { p.synced = 0; p.deleted = 0; });
+});
+
+export async function getMeta(key, fallback = null) {
+  const r = await db.meta.get(key);
+  return r ? r.value : fallback;
+}
+export const setMeta = (key, value) => db.meta.put({ key, value });
+
+// Catalog and settings sync as whole documents; call this after any local change.
+export async function markConfigDirty(name) {
+  await db.meta.bulkPut([{ key: `${name}Dirty`, value: 1 }, { key: `${name}UpdatedAt`, value: Date.now() }]);
+}
+
 export const uid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -56,7 +80,8 @@ export function newJob() {
       timing: ''
     },
     rooms: [],
-    proposal: null
+    proposal: null,
+    dirty: 1
   };
 }
 

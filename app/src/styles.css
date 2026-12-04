@@ -76,3 +76,9 @@ table.cat td.num { text-align: right; white-space: nowrap; }
 .cd-b2 { animation-delay: .15s; } .cd-b3 { animation-delay: .3s; } .cd-b4 { animation-delay: .45s; }
 @keyframes cd-bounce { 0%, 100% { transform: translateY(0) scaleY(1); } 35% { transform: translateY(-1.6px) scaleY(1.12); } 60% { transform: translateY(0) scaleY(.9); } }
 @media (prefers-reduced-motion: reduce) { .cd-bar { animation: none; } }
+
+.sync { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 999px; border: 0; background: rgba(255,255,255,.1); color: #e3def3; font: 500 13px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
+.sync .dot { width: 8px; height: 8px; border-radius: 50%; background: #9a93b8; }
+.sync-synced .dot { background: var(--sig); } .sync-syncing .dot { background: var(--glow); }
+.sync-offline .dot { background: #9a93b8; } .sync-error .dot { background: #ff9b85; }
+@media (max-width: 420px) { .top .title { font-size: 18px; } .top a { font-size: 14px; } }

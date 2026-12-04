@@ -2,16 +2,18 @@ import React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, newJob } from '../db.js';
 import { Top, useOnline } from '../App.jsx';
+import { syncSoon } from '../sync.js';
 
 const fmt = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 export default function JobList() {
-  const jobs = useLiveQuery(() => db.jobs.orderBy('updatedAt').reverse().toArray(), []);
+  const jobs = useLiveQuery(() => db.jobs.orderBy('updatedAt').reverse().filter((j) => !j.deleted).toArray(), []);
   const online = useOnline();
 
   async function start() {
     const job = newJob();
     await db.jobs.add(job);
+    syncSoon();
     location.hash = `#/job/${job.id}`;
   }
 
@@ -19,7 +21,7 @@ export default function JobList() {
     <>
       <Top title="Cadence Field" right={<><a href="#/catalog">Catalog</a><a href="#/settings">Settings</a></>} />
       <main>
-        {!online && <div className="check warn">You're offline. Walkthroughs save on this device; drafting a proposal needs a connection.</div>}
+        {!online && <div className="check warn">You're offline. Walkthroughs save on this phone and sync when you're back online. Drafting a proposal needs a connection.</div>}
         <div className="row">
           <h1 className="grow">Walkthroughs</h1>
         </div>

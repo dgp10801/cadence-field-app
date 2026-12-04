@@ -3,6 +3,7 @@ import JobList from './screens/JobList.jsx';
 import Job from './screens/Job.jsx';
 import Catalog from './screens/Catalog.jsx';
 import Settings from './screens/Settings.jsx';
+import { useSyncStatus, syncNow } from './sync.js';
 
 // Tiny hash router: #/  #/job/<id>  #/catalog  #/settings
 function useRoute() {
@@ -44,12 +45,29 @@ export function Loader({ size = 96, label }) {
   );
 }
 
+function SyncBadge() {
+  const s = useSyncStatus();
+  const text = {
+    idle: 'Sync',
+    syncing: 'Syncing…',
+    synced: s.pending ? `${s.pending} to sync` : 'Synced',
+    offline: s.pending ? `Offline · ${s.pending} to sync` : 'Offline',
+    error: 'Sync issue'
+  }[s.state];
+  return (
+    <button type="button" className={`sync sync-${s.state}`} onClick={() => syncNow()} title={s.error || 'Sync now'} aria-label={`${text}. Tap to sync now.`}>
+      <span className="dot" aria-hidden="true" />{text}
+    </button>
+  );
+}
+
 export function Top({ title, back, right }) {
   return (
     <header className="top">
       {back ? <a href={back} aria-label="Back">‹ Back</a> : <Mark />}
       <div className="title">{title}</div>
       {right}
+      <SyncBadge />
     </header>
   );
 }

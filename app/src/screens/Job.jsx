@@ -3,28 +3,39 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { marked } from 'marked';
 import { db, uid, PACKAGES, ROOM_PRESETS, getSettings } from '../db.js';
 import { Top, useOnline, Loader } from '../App.jsx';
+import { syncSoon, draftProposal } from '../sync.js';
 
 // Model output is shown as markdown; raw HTML in it is dropped.
 marked.use({ renderer: { html: () => '' } });
 
 const STEPS = ['Client', 'Discovery', 'Rooms', 'Proposal'];
 
-// Load the job once into local state and save it back (debounced) as it changes,
-// so typing never fights the database.
+// Keep the job in local state and save it back (debounced) as it changes, so typing never
+// fights the database. When sync brings in a newer copy from another phone, show it,
+// unless there are unsaved keystrokes waiting.
 function useJob(id) {
-  const [job, setJobState] = useState(null);
+  const [job, setJobState] = useState(undefined);
   const timer = useRef(null);
   const latest = useRef(null);
+  const stored = useLiveQuery(() => db.jobs.get(id), [id]);
   useEffect(() => {
-    db.jobs.get(id).then((j) => { latest.current = j || null; setJobState(j || null); });
-    return () => { if (timer.current) { clearTimeout(timer.current); if (latest.current) db.jobs.put(latest.current); } };
+    if (stored === undefined) return;
+    if (timer.current) return;
+    const cur = latest.current;
+    if (!cur || !stored || stored.updatedAt > cur.updatedAt || stored.deleted) {
+      latest.current = stored || null;
+      setJobState(stored && !stored.deleted ? stored : null);
+    }
+  }, [stored]);
+  useEffect(() => () => {
+    if (timer.current) { clearTimeout(timer.current); if (latest.current) db.jobs.put(latest.current); syncSoon(); }
   }, [id]);
   const setJob = (fn) => {
     setJobState((prev) => {
-      const next = { ...fn(prev), updatedAt: Date.now() };
+      const next = { ...fn(prev), updatedAt: Date.now(), dirty: 1 };
       latest.current = next;
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => { db.jobs.put(next); timer.current = null; }, 400);
+      timer.current = setTimeout(() => { db.jobs.put(next); timer.current = null; syncSoon(); }, 400);
       return next;
     });
   };
@@ -35,7 +46,8 @@ export default function Job({ id }) {
   const [job, setJob] = useJob(id);
   const [step, setStep] = useState(0);
 
-  if (job === null) return (<><Top title="Walkthrough" back="#/" /><main><div className="card empty">Loading…</div></main></>);
+  if (job === undefined) return (<><Top title="Walkthrough" back="#/" /><main><div className="card empty">Loading…</div></main></>);
+  if (job === null) return (<><Top title="Walkthrough" back="#/" /><main><div className="card empty">This walkthrough was deleted. <a href="#/">Back to the list</a></div></main></>);
 
   const set = (section, key) => (e) => {
     const v = e.target.value;
@@ -43,9 +55,9 @@ export default function Job({ id }) {
   };
 
   async function remove() {
-    if (!confirm('Delete this walkthrough and its photos from this device?')) return;
-    await db.photos.where('jobId').equals(job.id).delete();
-    await db.jobs.delete(job.id);
+    if (!confirm('Delete this walkthrough and its photos for everyone?')) return;
+    await db.jobs.update(job.id, { deleted: 1, dirty: 1, updatedAt: Date.now() });
+    syncSoon(500);
     location.hash = '#/';
   }
 
@@ -145,7 +157,7 @@ function RoomsStep({ job, setJob }) {
   const update = (rid, key, v) => setJob((j) => ({ ...j, rooms: j.rooms.map((r) => (r.id === rid ? { ...r, [key]: v } : r)) }));
   const removeRoom = async (rid) => {
     if (!confirm('Remove this room and its photos?')) return;
-    await db.photos.where('roomId').equals(rid).delete();
+    await db.photos.where('roomId').equals(rid).modify((p) => { p.deleted = 1; p.synced = 0; });
     setJob((j) => ({ ...j, rooms: j.rooms.filter((r) => r.id !== rid) }));
   };
   const used = new Set(job.rooms.map((r) => r.name));
@@ -161,13 +173,13 @@ function RoomsStep({ job, setJob }) {
         </div>
       </section>
       {job.rooms.length === 0 && <div className="card empty">Add the rooms you walk through. Start with the network closet or wherever the internet comes in.</div>}
-      {job.rooms.map((r) => <Room key={r.id} jobId={job.id} room={r} update={update} remove={removeRoom} />)}
+      {job.rooms.map((r) => <Room key={r.id} jobId={job.id} room={r} update={update} remove={removeRoom} touch={() => setJob((j) => ({ ...j }))} />)}
     </>
   );
 }
 
-function Room({ jobId, room, update, remove }) {
-  const photos = useLiveQuery(() => db.photos.where('roomId').equals(room.id).sortBy('createdAt'), [room.id]);
+function Room({ jobId, room, update, remove, touch }) {
+  const photos = useLiveQuery(() => db.photos.where('roomId').equals(room.id).filter((p) => !p.deleted).sortBy('createdAt'), [room.id]);
   const [urls, setUrls] = useState({});
   useEffect(() => {
     if (!photos) return;
@@ -182,8 +194,9 @@ function Room({ jobId, room, update, remove }) {
     e.target.value = '';
     for (const f of files) {
       const blob = await shrink(f);
-      await db.photos.add({ id: uid(), jobId, roomId: room.id, blob, createdAt: Date.now() });
+      await db.photos.add({ id: uid(), jobId, roomId: room.id, blob, createdAt: Date.now(), synced: 0, deleted: 0 });
     }
+    touch();
   }
   const u = (k) => (e) => update(room.id, k, e.target.value);
 
@@ -205,7 +218,7 @@ function Room({ jobId, room, update, remove }) {
           {photos.map((p) => (
             <figure key={p.id}>
               {urls[p.id] && <img src={urls[p.id]} alt={`${room.name} photo`} />}
-              <button onClick={() => db.photos.delete(p.id)} aria-label="Delete photo">×</button>
+              <button onClick={async () => { if (p.synced) await db.photos.update(p.id, { deleted: 1, synced: 0 }); else await db.photos.delete(p.id); touch(); }} aria-label="Delete photo">×</button>
             </figure>
           ))}
         </div>
@@ -223,25 +236,28 @@ function ProposalStep({ job, setJob }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
+  const [secs, setSecs] = useState(0);
   const p = job.proposal;
 
   async function draft() {
-    setBusy(true); setErr('');
+    setBusy(true); setErr(''); setSecs(0);
     try {
       const [catalog, settings, photoCounts] = await Promise.all([
         db.catalog.toArray(),
         getSettings(),
-        Promise.all(job.rooms.map((r) => db.photos.where('roomId').equals(r.id).count()))
+        Promise.all(job.rooms.map((r) => db.photos.where('roomId').equals(r.id).filter((x) => !x.deleted).count()))
       ]);
       const payload = {
         job: { client: job.client, discovery: job.discovery, rooms: job.rooms.map((r, i) => ({ ...r, photoCount: photoCounts[i] })) },
         catalog: catalog.map(({ id, category, name, specs, cost, price }) => ({ id, category, name, specs, cost, price })),
         settings
       };
-      const res = await fetch('/api/proposal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok || !out.ok) throw new Error(out.error || `Request failed (${res.status})`);
-      setJob((j) => ({ ...j, status: 'proposal', proposal: { markdown: out.proposalMarkdown, fitChecks: out.fitChecks || [], openQuestions: out.openQuestions || [], generatedAt: Date.now() } }));
+      const out = await draftProposal(payload, { onTick: setSecs });
+      const proposal = { markdown: out.proposalMarkdown, fitChecks: out.fitChecks || [], openQuestions: out.openQuestions || [], generatedAt: Date.now() };
+      // Save straight to the device too, in case they left this screen while it drafted.
+      await db.jobs.update(job.id, { status: 'proposal', proposal, updatedAt: Date.now(), dirty: 1 });
+      setJob((j) => ({ ...j, status: 'proposal', proposal }));
+      syncSoon();
     } catch (e) {
       setErr(e.message || 'Could not draft the proposal.');
     } finally { setBusy(false); }
@@ -271,7 +287,7 @@ function ProposalStep({ job, setJob }) {
         </button>
         {err && <div className="check warn" role="alert">{err}</div>}
       </section>
-      {busy && <Loader label="Drafting your proposal. This can take up to a minute." />}
+      {busy && <Loader label={`Drafting your proposal${secs ? ` · ${secs}s` : ''}. It saves to this walkthrough when it's done.`} />}
       {p && !busy && (
         <>
           {(p.fitChecks.length > 0 || p.openQuestions.length > 0) && (
