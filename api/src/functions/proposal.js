@@ -20,6 +20,18 @@ function hasFieldRole(request) {
   } catch { return false; }
 }
 
+// Turn an API error into something you can act on from the phone.
+function explain(status, detail) {
+  const d = detail.toLowerCase();
+  if (status === 401) return 'The AI key was rejected. Check ANTHROPIC_API_KEY in the Static Web App settings.';
+  if (status === 403) return 'The AI key does not have access to this model or workspace.';
+  if (d.includes('credit')) return 'The API account is out of credits. Add credits in the Claude Console billing page.';
+  if (status === 404 || d.includes('model')) return `The model name was not recognized (${process.env.MODEL || 'claude-sonnet-5-5'}). Check the MODEL setting.`;
+  if (status === 429) return 'Too many requests to the AI right now. Wait a minute and try again.';
+  if (status >= 500) return 'The AI service is busy or down. Try again in a few minutes.';
+  return `The AI request failed (${status}). Check the function logs for details.`;
+}
+
 app.http('proposal', {
   methods: ['POST'],
   authLevel: 'anonymous', // access is enforced by staticwebapp.config.json roles, checked again below
@@ -43,19 +55,33 @@ app.http('proposal', {
         headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({
           model: process.env.MODEL || 'claude-sonnet-5-5',
-          max_tokens: 4000,
+          max_tokens: 6000,
           system,
           messages: [{ role: 'user', content: user }]
         })
       });
-      if (!res.ok) throw new Error(`Model call failed: ${res.status} ${(await res.text()).slice(0, 500)}`);
+      if (!res.ok) {
+        const detail = (await res.text()).slice(0, 500);
+        context.error(`Model call failed: ${res.status} ${detail}`);
+        return { status: 502, jsonBody: { ok: false, error: explain(res.status, detail) } };
+      }
       const data = await res.json();
       const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-      const out = parseModelJson(text);
+      if (data.stop_reason === 'max_tokens') {
+        context.error('Model output hit max_tokens');
+        return { status: 502, jsonBody: { ok: false, error: 'The draft came back cut off (too long). Try again with fewer rooms or shorter notes.' } };
+      }
+      let out;
+      try { out = parseModelJson(text); } catch (e) {
+        context.error(`Could not parse model output: ${e.message} :: ${text.slice(0, 300)}`);
+        return { status: 502, jsonBody: { ok: false, error: 'The AI answered in an unexpected format. Try again.' } };
+      }
       return { status: 200, jsonBody: { ok: true, ...out } };
     } catch (err) {
       context.error(err.message);
-      const msg = err.name === 'AbortError' ? 'The draft took too long. Try again, or trim the notes.' : 'Could not draft the proposal right now.';
+      const msg = err.name === 'AbortError'
+        ? 'The draft took too long (over 40 seconds). Try again, or set MODEL to a faster model.'
+        : `Could not reach the AI service (${err.message}).`;
       return { status: 502, jsonBody: { ok: false, error: msg } };
     } finally {
       clearTimeout(timer);
