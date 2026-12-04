@@ -1,0 +1,298 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { marked } from 'marked';
+import { db, uid, PACKAGES, ROOM_PRESETS, getSettings } from '../db.js';
+import { Top, useOnline } from '../App.jsx';
+
+// Model output is shown as markdown; raw HTML in it is dropped.
+marked.use({ renderer: { html: () => '' } });
+
+const STEPS = ['Client', 'Discovery', 'Rooms', 'Proposal'];
+
+// Load the job once into local state and save it back (debounced) as it changes,
+// so typing never fights the database.
+function useJob(id) {
+  const [job, setJobState] = useState(null);
+  const timer = useRef(null);
+  const latest = useRef(null);
+  useEffect(() => {
+    db.jobs.get(id).then((j) => { latest.current = j || null; setJobState(j || null); });
+    return () => { if (timer.current) { clearTimeout(timer.current); if (latest.current) db.jobs.put(latest.current); } };
+  }, [id]);
+  const setJob = (fn) => {
+    setJobState((prev) => {
+      const next = { ...fn(prev), updatedAt: Date.now() };
+      latest.current = next;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => { db.jobs.put(next); timer.current = null; }, 400);
+      return next;
+    });
+  };
+  return [job, setJob];
+}
+
+export default function Job({ id }) {
+  const [job, setJob] = useJob(id);
+  const [step, setStep] = useState(0);
+
+  if (job === null) return (<><Top title="Walkthrough" back="#/" /><main><div className="card empty">Loading…</div></main></>);
+
+  const set = (section, key) => (e) => {
+    const v = e.target.value;
+    setJob((j) => ({ ...j, [section]: { ...j[section], [key]: v } }));
+  };
+
+  async function remove() {
+    if (!confirm('Delete this walkthrough and its photos from this device?')) return;
+    await db.photos.where('jobId').equals(job.id).delete();
+    await db.jobs.delete(job.id);
+    location.hash = '#/';
+  }
+
+  return (
+    <>
+      <Top title={job.client.name || 'New walkthrough'} back="#/" />
+      <main>
+        <nav className="steps" aria-label="Steps">
+          {STEPS.map((s, i) => (
+            <button key={s} className={i === step ? 'on' : ''} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>{s}</button>
+          ))}
+        </nav>
+        {step === 0 && <ClientStep job={job} set={set} />}
+        {step === 1 && <DiscoveryStep job={job} set={set} setJob={setJob} />}
+        {step === 2 && <RoomsStep job={job} setJob={setJob} />}
+        {step === 3 && <ProposalStep job={job} setJob={setJob} />}
+        <div className="row">
+          {step > 0 && <button className="btn ghost" onClick={() => setStep(step - 1)}>Back</button>}
+          <span className="grow" />
+          {step < 3 && <button className="btn dark" onClick={() => setStep(step + 1)}>Next: {STEPS[step + 1]}</button>}
+        </div>
+        <button className="btn danger" onClick={remove} style={{ justifySelf: 'start' }}>Delete walkthrough</button>
+      </main>
+    </>
+  );
+}
+
+function F({ label, children }) {
+  return <label className="f">{label}{children}</label>;
+}
+
+function ClientStep({ job, set }) {
+  const c = job.client;
+  return (
+    <section className="card">
+      <h2>Client</h2>
+      <div className="grid2">
+        <F label="Name"><input value={c.name} onChange={set('client', 'name')} autoComplete="off" /></F>
+        <F label="Phone"><input type="tel" value={c.phone} onChange={set('client', 'phone')} /></F>
+        <F label="Email"><input type="email" value={c.email} onChange={set('client', 'email')} /></F>
+        <F label="Neighborhood"><input value={c.neighborhood} onChange={set('client', 'neighborhood')} placeholder="e.g. Bridgeland, Parkland Village" /></F>
+      </div>
+      <F label="Address"><input value={c.address} onChange={set('client', 'address')} /></F>
+      <F label="How they heard about us"><input value={c.source} onChange={set('client', 'source')} placeholder="Referral, swim team, Google, Nextdoor…" /></F>
+    </section>
+  );
+}
+
+function DiscoveryStep({ job, set, setJob }) {
+  const d = job.discovery;
+  const toggle = (p) => setJob((j) => {
+    const has = j.discovery.packages.includes(p);
+    return { ...j, discovery: { ...j.discovery, packages: has ? j.discovery.packages.filter((x) => x !== p) : [...j.discovery.packages, p] } };
+  });
+  return (
+    <section className="card">
+      <h2>Discovery</h2>
+      <F label="Home">
+        <select value={d.homeType} onChange={set('discovery', 'homeType')}>
+          <option>Existing home</option><option>New build, before drywall</option><option>New build, finished</option>
+        </select>
+      </F>
+      <div className="f" role="group" aria-label="Interested in">
+        <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--mute)' }}>Interested in</span>
+        <div className="chips">
+          {PACKAGES.map((p) => (
+            <button key={p} type="button" className={d.packages.includes(p) ? 'chip on' : 'chip'} aria-pressed={d.packages.includes(p)} onClick={() => toggle(p)}>{p}</button>
+          ))}
+        </div>
+      </div>
+      <F label="What they want, in their words"><textarea value={d.goals} onChange={set('discovery', 'goals')} placeholder="Wi-Fi drops upstairs; music in the kitchen and patio; movie nights in the game room…" /></F>
+      <div className="grid2">
+        <F label="Budget range"><input value={d.budget} onChange={set('discovery', 'budget')} placeholder="e.g. $5–8k, or not sure" /></F>
+        <F label="Timing"><input value={d.timing} onChange={set('discovery', 'timing')} placeholder="Before the holidays, flexible…" /></F>
+        <F label="Internet provider and speed"><input value={d.isp} onChange={set('discovery', 'isp')} placeholder="e.g. AT&T Fiber 1 Gb" /></F>
+        <F label="Who uses it"><input value={d.people} onChange={set('discovery', 'people')} placeholder="2 adults, 3 kids, gamers, home office" /></F>
+      </div>
+      <F label="Existing gear and wiring"><textarea value={d.existing} onChange={set('discovery', 'existing')} placeholder="ISP router in the study, builder panel in the closet, TVs they own, any Sonos already…" /></F>
+    </section>
+  );
+}
+
+// Downscale photos before saving so a walkthrough doesn't fill the phone.
+async function shrink(file, max = 1600) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((res) => c.toBlob((b) => res(b || file), 'image/jpeg', 0.82));
+  } catch { return file; }
+}
+
+function RoomsStep({ job, setJob }) {
+  const add = (name) => setJob((j) => ({ ...j, rooms: [...j.rooms, { id: uid(), name, notes: '', length: '', width: '', height: '', wifi: '' }] }));
+  const update = (rid, key, v) => setJob((j) => ({ ...j, rooms: j.rooms.map((r) => (r.id === rid ? { ...r, [key]: v } : r)) }));
+  const removeRoom = async (rid) => {
+    if (!confirm('Remove this room and its photos?')) return;
+    await db.photos.where('roomId').equals(rid).delete();
+    setJob((j) => ({ ...j, rooms: j.rooms.filter((r) => r.id !== rid) }));
+  };
+  const used = new Set(job.rooms.map((r) => r.name));
+  return (
+    <>
+      <section className="card">
+        <h2>Add a room</h2>
+        <div className="chips">
+          {ROOM_PRESETS.filter((p) => !used.has(p)).map((p) => (
+            <button key={p} type="button" className="chip" onClick={() => add(p)}>+ {p}</button>
+          ))}
+          <button type="button" className="chip" onClick={() => { const n = prompt('Room name'); if (n) add(n.trim()); }}>+ Other…</button>
+        </div>
+      </section>
+      {job.rooms.length === 0 && <div className="card empty">Add the rooms you walk through. Start with the network closet or wherever the internet comes in.</div>}
+      {job.rooms.map((r) => <Room key={r.id} jobId={job.id} room={r} update={update} remove={removeRoom} />)}
+    </>
+  );
+}
+
+function Room({ jobId, room, update, remove }) {
+  const photos = useLiveQuery(() => db.photos.where('roomId').equals(room.id).sortBy('createdAt'), [room.id]);
+  const [urls, setUrls] = useState({});
+  useEffect(() => {
+    if (!photos) return;
+    const next = {};
+    for (const p of photos) next[p.id] = URL.createObjectURL(p.blob);
+    setUrls(next);
+    return () => Object.values(next).forEach((u) => URL.revokeObjectURL(u));
+  }, [photos]);
+
+  async function addPhotos(e) {
+    const files = [...e.target.files];
+    e.target.value = '';
+    for (const f of files) {
+      const blob = await shrink(f);
+      await db.photos.add({ id: uid(), jobId, roomId: room.id, blob, createdAt: Date.now() });
+    }
+  }
+  const u = (k) => (e) => update(room.id, k, e.target.value);
+
+  return (
+    <section className="card">
+      <div className="row">
+        <input aria-label="Room name" value={room.name} onChange={u('name')} style={{ fontWeight: 600, flex: 1 }} />
+        <button className="btn danger" onClick={() => remove(room.id)} aria-label={`Remove ${room.name}`}>Remove</button>
+      </div>
+      <F label="Notes"><textarea value={room.notes} onChange={u('notes')} placeholder="What they want here, where the TV/speakers go, outlets, attic access above, wall type…" /></F>
+      <div className="grid3">
+        <F label="Length (ft)"><input inputMode="decimal" value={room.length} onChange={u('length')} /></F>
+        <F label="Width (ft)"><input inputMode="decimal" value={room.width} onChange={u('width')} /></F>
+        <F label="Ceiling (ft)"><input inputMode="decimal" value={room.height} onChange={u('height')} /></F>
+      </div>
+      <F label="Wi-Fi reading"><input value={room.wifi} onChange={u('wifi')} placeholder="e.g. -72 dBm, 40 Mbps, or 'drops'" /></F>
+      {photos && photos.length > 0 && (
+        <div className="thumbs">
+          {photos.map((p) => (
+            <figure key={p.id}>
+              {urls[p.id] && <img src={urls[p.id]} alt={`${room.name} photo`} />}
+              <button onClick={() => db.photos.delete(p.id)} aria-label="Delete photo">×</button>
+            </figure>
+          ))}
+        </div>
+      )}
+      <label className="btn ghost photo-btn" style={{ justifySelf: 'start' }}>
+        Add photos
+        <input type="file" accept="image/*" capture="environment" multiple onChange={addPhotos} />
+      </label>
+    </section>
+  );
+}
+
+function ProposalStep({ job, setJob }) {
+  const online = useOnline();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [toast, setToast] = useState('');
+  const p = job.proposal;
+
+  async function draft() {
+    setBusy(true); setErr('');
+    try {
+      const [catalog, settings, photoCounts] = await Promise.all([
+        db.catalog.toArray(),
+        getSettings(),
+        Promise.all(job.rooms.map((r) => db.photos.where('roomId').equals(r.id).count()))
+      ]);
+      const payload = {
+        job: { client: job.client, discovery: job.discovery, rooms: job.rooms.map((r, i) => ({ ...r, photoCount: photoCounts[i] })) },
+        catalog: catalog.map(({ id, category, name, specs, cost, price }) => ({ id, category, name, specs, cost, price })),
+        settings
+      };
+      const res = await fetch('/api/proposal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.ok) throw new Error(out.error || `Request failed (${res.status})`);
+      setJob((j) => ({ ...j, status: 'proposal', proposal: { markdown: out.proposalMarkdown, fitChecks: out.fitChecks || [], openQuestions: out.openQuestions || [], generatedAt: Date.now() } }));
+    } catch (e) {
+      setErr(e.message || 'Could not draft the proposal.');
+    } finally { setBusy(false); }
+  }
+
+  function flash(t) { setToast(t); setTimeout(() => setToast(''), 2200); }
+  async function copy() {
+    try { await navigator.clipboard.writeText(p.markdown); flash('Copied. Paste into the proposal template.'); }
+    catch { flash('Copy was blocked. Select the text and copy it instead.'); }
+  }
+  function download() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([p.markdown], { type: 'text/markdown' }));
+    a.download = `Cadence proposal - ${job.client.name || 'customer'}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  return (
+    <>
+      <section className="card">
+        <h2>Proposal</h2>
+        <p className="muted">Drafts good, better and best options from your catalog and pricing, checks that the products fit what you found, and lists anything still missing. Review every price and model before sending.</p>
+        {!online && <div className="check warn">Drafting needs a connection. Everything you've entered is saved on this device.</div>}
+        <button className="btn pri" onClick={draft} disabled={busy || !online} style={{ justifySelf: 'start' }}>
+          {busy ? 'Drafting… (up to a minute)' : p ? 'Draft again' : 'Draft proposal'}
+        </button>
+        {err && <div className="check warn" role="alert">{err}</div>}
+      </section>
+      {p && (
+        <>
+          {(p.fitChecks.length > 0 || p.openQuestions.length > 0) && (
+            <section className="card">
+              <h2>Checks before you send</h2>
+              {p.fitChecks.map((c, i) => <div key={i} className={c.level === 'warn' ? 'check warn' : 'check'}>{c.message}</div>)}
+              {p.openQuestions.length > 0 && <h3>Still to confirm</h3>}
+              {p.openQuestions.map((q, i) => <div key={`q${i}`} className="check">{q}</div>)}
+            </section>
+          )}
+          <section className="card">
+            <div className="row">
+              <h2 className="grow">Draft</h2>
+              <button className="btn ghost" onClick={copy}>Copy</button>
+              <button className="btn ghost" onClick={download}>Download</button>
+            </div>
+            <div className="doc" dangerouslySetInnerHTML={{ __html: marked.parse(p.markdown || '') }} />
+            <span className="muted">Drafted {new Date(p.generatedAt).toLocaleString()}</span>
+          </section>
+        </>
+      )}
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </>
+  );
+}
