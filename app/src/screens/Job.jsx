@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { marked } from 'marked';
 import { db, uid, PACKAGES, ROOM_PRESETS, getSettings } from '../db.js';
-import { Top, useOnline } from '../App.jsx';
+import { Top, useOnline, Loader } from '../App.jsx';
 
 // Model output is shown as markdown; raw HTML in it is dropped.
 marked.use({ renderer: { html: () => '' } });
@@ -267,11 +267,12 @@ function ProposalStep({ job, setJob }) {
         <p className="muted">Drafts good, better and best options from your catalog and pricing, checks that the products fit what you found, and lists anything still missing. Review every price and model before sending.</p>
         {!online && <div className="check warn">Drafting needs a connection. Everything you've entered is saved on this device.</div>}
         <button className="btn pri" onClick={draft} disabled={busy || !online} style={{ justifySelf: 'start' }}>
-          {busy ? 'Drafting… (up to a minute)' : p ? 'Draft again' : 'Draft proposal'}
+          {busy ? 'Drafting…' : p ? 'Draft again' : 'Draft proposal'}
         </button>
         {err && <div className="check warn" role="alert">{err}</div>}
       </section>
-      {p && (
+      {busy && <Loader label="Drafting your proposal. This can take up to a minute." />}
+      {p && !busy && (
         <>
           {(p.fitChecks.length > 0 || p.openQuestions.length > 0) && (
             <section className="card">

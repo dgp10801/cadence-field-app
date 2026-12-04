@@ -28,6 +28,22 @@ export function Mark() {
   );
 }
 
+// The Cadence mark with its bars bouncing in a staggered wave. Used while waiting on the AI.
+export function Loader({ size = 96, label }) {
+  return (
+    <div className="loader" role="status" aria-live="polite">
+      <svg width={size} height={size} viewBox="0 0 34 34" aria-hidden="true">
+        <rect width="34" height="34" rx="9" fill="#3d3468" />
+        <rect className="cd-bar" x="7" y="14" width="3.5" height="10" rx="1.75" fill="#4fd6c8" />
+        <rect className="cd-bar cd-b2" x="12.5" y="9" width="3.5" height="16" rx="1.75" fill="#4fd6c8" />
+        <rect className="cd-bar cd-b3" x="18" y="12" width="3.5" height="12" rx="1.75" fill="#f7c9a6" />
+        <rect className="cd-bar cd-b4" x="23.5" y="7" width="3.5" height="20" rx="1.75" fill="#4fd6c8" />
+      </svg>
+      {label && <span>{label}</span>}
+    </div>
+  );
+}
+
 export function Top({ title, back, right }) {
   return (
     <header className="top">
