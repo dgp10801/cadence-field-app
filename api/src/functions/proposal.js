@@ -7,7 +7,8 @@
 //   MODEL               optional, defaults to claude-sonnet-5-5
 
 const { app } = require('@azure/functions');
-const { buildPrompt, parseModelJson } = require('../lib/prompt');
+const { buildPrompt, parseModelJson, cleanCatalog } = require('../lib/prompt');
+const { buildProposal } = require('../lib/build');
 
 const TIMEOUT_MS = 40000; // stay under the Static Web Apps managed-function limit
 
@@ -55,7 +56,7 @@ app.http('proposal', {
         headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({
           model: process.env.MODEL || 'claude-sonnet-5-5',
-          max_tokens: 6000,
+          max_tokens: 3000,
           system,
           messages: [{ role: 'user', content: user }]
         })
@@ -72,7 +73,7 @@ app.http('proposal', {
         return { status: 502, jsonBody: { ok: false, error: 'The draft came back cut off (too long). Try again with fewer rooms or shorter notes.' } };
       }
       let out;
-      try { out = parseModelJson(text); } catch (e) {
+      try { out = buildProposal(parseModelJson(text), cleanCatalog(body.catalog), body.settings || {}); } catch (e) {
         context.error(`Could not parse model output: ${e.message} :: ${text.slice(0, 300)}`);
         return { status: 502, jsonBody: { ok: false, error: 'The AI answered in an unexpected format. Try again.' } };
       }
