@@ -3,7 +3,7 @@ import JobList from './screens/JobList.jsx';
 import Job from './screens/Job.jsx';
 import Catalog from './screens/Catalog.jsx';
 import Settings from './screens/Settings.jsx';
-import { useSyncStatus, syncNow } from './sync.js';
+import { useSyncStatus, syncNow, signIn } from './sync.js';
 
 // Tiny hash router: #/  #/job/<id>  #/catalog  #/settings
 function useRoute() {
@@ -52,23 +52,38 @@ function SyncBadge() {
     syncing: 'Syncing…',
     synced: s.pending ? `${s.pending} to sync` : 'Synced',
     offline: s.pending ? `Offline · ${s.pending} to sync` : 'Offline',
-    error: 'Sync issue'
+    error: 'Sync issue',
+    signin: 'Sign in'
   }[s.state];
   return (
-    <button type="button" className={`sync sync-${s.state}`} onClick={() => syncNow()} title={s.error || 'Sync now'} aria-label={`${text}. Tap to sync now.`}>
+    <button type="button" className={`sync sync-${s.state}`} onClick={() => (s.state === 'signin' ? signIn() : syncNow())} title={s.error || 'Sync now'} aria-label={s.state === 'signin' ? 'Sign in to sync' : `${text}. Tap to sync now.`}>
       <span className="dot" aria-hidden="true" />{text}
     </button>
   );
 }
 
+function SignInBanner() {
+  const s = useSyncStatus();
+  if (s.state !== 'signin') return null;
+  return (
+    <div className="signin" role="alert">
+      <span>Your sign-in expired. Your work is saved on this phone; sign in to sync it and draft proposals.</span>
+      <button type="button" className="btn pri" onClick={signIn}>Sign in</button>
+    </div>
+  );
+}
+
 export function Top({ title, back, right }) {
   return (
-    <header className="top">
-      {back ? <a href={back} aria-label="Back">‹ Back</a> : <Mark />}
-      <div className="title">{title}</div>
-      {right}
-      <SyncBadge />
-    </header>
+    <>
+      <header className="top">
+        {back ? <a href={back} aria-label="Back">‹ Back</a> : <Mark />}
+        <div className="title">{title}</div>
+        {right}
+        <SyncBadge />
+      </header>
+      <SignInBanner />
+    </>
   );
 }
 

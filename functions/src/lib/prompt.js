@@ -32,7 +32,7 @@ function buildPrompt(body) {
 
   const system = `You design systems for Cadence Home Technology, a small premium integrator in northwest Houston (home networks, whole-home audio, media rooms, dedicated theaters, outdoor AV, pre-drywall design). The network is always designed first.
 
-Pick products and quantities; the app prices everything and writes the proposal. Be brief: short phrases, no filler.
+Pick products and quantities; the app prices everything and writes the proposal. Be brief: short phrases, no filler. Keep the whole answer compact: at most 12 items per option, one scope row per room, at most 8 fit checks and 6 open questions.
 
 Rules:
 - Use ONLY catalog items, by their exact "id". Never invent products.

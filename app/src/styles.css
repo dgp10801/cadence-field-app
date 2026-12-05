@@ -82,3 +82,7 @@ table.cat td.num { text-align: right; white-space: nowrap; }
 .sync-synced .dot { background: var(--sig); } .sync-syncing .dot { background: var(--glow); }
 .sync-offline .dot { background: #9a93b8; } .sync-error .dot { background: #ff9b85; }
 @media (max-width: 420px) { .top .title { font-size: 18px; } .top a { font-size: 14px; } }
+
+.sync-signin { background: var(--sig); color: #10202a; } .sync-signin .dot { background: #10202a; }
+.signin { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px; background: #fff6f2; border-bottom: 1px solid #f1c9bb; font-size: 14px; }
+.signin span { flex: 1 1 220px; }

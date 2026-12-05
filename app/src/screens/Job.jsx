@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { marked } from 'marked';
 import { db, uid, PACKAGES, ROOM_PRESETS, getSettings } from '../db.js';
 import { Top, useOnline, Loader } from '../App.jsx';
-import { syncSoon, draftProposal } from '../sync.js';
+import { syncSoon, draftProposal, AuthError, signIn } from '../sync.js';
 
 // Model output is shown as markdown; raw HTML in it is dropped.
 marked.use({ renderer: { html: () => '' } });
@@ -259,7 +259,7 @@ function ProposalStep({ job, setJob }) {
       setJob((j) => ({ ...j, status: 'proposal', proposal }));
       syncSoon();
     } catch (e) {
-      setErr(e.message || 'Could not draft the proposal.');
+      setErr(e instanceof AuthError ? 'signin' : (e.message || 'Could not draft the proposal.'));
     } finally { setBusy(false); }
   }
 
@@ -285,7 +285,13 @@ function ProposalStep({ job, setJob }) {
         <button className="btn pri" onClick={draft} disabled={busy || !online} style={{ justifySelf: 'start' }}>
           {busy ? 'Drafting…' : p ? 'Draft again' : 'Draft proposal'}
         </button>
-        {err && <div className="check warn" role="alert">{err}</div>}
+        {err === 'signin' && (
+          <div className="check warn row" role="alert">
+            <span className="grow">Your sign-in expired. Sign in, then draft again. Nothing you entered is lost.</span>
+            <button className="btn pri" onClick={signIn}>Sign in</button>
+          </div>
+        )}
+        {err && err !== 'signin' && <div className="check warn" role="alert">{err}</div>}
       </section>
       {busy && <Loader label={`Drafting your proposal${secs ? ` · ${secs}s` : ''}. It saves to this walkthrough when it's done.`} />}
       {p && !busy && (

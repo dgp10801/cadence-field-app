@@ -27,14 +27,30 @@ export async function api(path, { method = 'GET', json, body, headers = {}, raw 
     });
   } catch (e) {
     // Signed-out requests get redirected to the login page, which the browser blocks: looks like a network error.
-    throw new Error(navigator.onLine ? 'Could not reach the server. You may need to sign in again.' : 'Offline');
+    if (!navigator.onLine) throw new Error('Offline');
+    throw new AuthError('Your sign-in expired.');
   }
-  if (res.status === 401 || res.status === 403 || res.redirected) throw new AuthError('Sign in again to sync.');
+  if (res.status === 401 || res.status === 403 || res.redirected) throw new AuthError('Your sign-in expired.');
   if (raw) { if (!res.ok) throw new Error(`Request failed (${res.status})`); return res; }
   const ct = res.headers.get('content-type') || '';
   const data = ct.includes('json') ? await res.json() : null;
-  if (!data) throw new AuthError('Sign in again to sync.');
+  if (!data) throw new AuthError('Your sign-in expired.');
   return { status: res.status, data };
+}
+
+// Sign in from inside the installed app. On iPhone a home-screen app keeps its own cookies,
+// separate from Safari, so the sign-in has to happen here, not in a browser tab.
+export function signIn() {
+  location.href = `/.auth/login/aad?post_login_redirect_uri=${encodeURIComponent('/' + location.hash)}`;
+}
+
+async function checkSignedIn() {
+  if (!navigator.onLine) return true;
+  try {
+    const res = await fetch('/.auth/me', { credentials: 'same-origin', cache: 'no-store' });
+    const me = await res.json();
+    return !!(me && me.clientPrincipal);
+  } catch { return false; }
 }
 
 // ---- sync ----
@@ -69,7 +85,8 @@ async function syncOnce() {
     await pullJobs();
     setStatus({ state: 'synced', at: Date.now(), pending: await countPending() });
   } catch (e) {
-    setStatus({ state: e.message === 'Offline' ? 'offline' : 'error', error: e.message, pending: await countPending() });
+    const state = e instanceof AuthError ? 'signin' : e.message === 'Offline' ? 'offline' : 'error';
+    setStatus({ state, error: e.message, pending: await countPending() });
   }
 }
 
@@ -190,7 +207,10 @@ export function startSync() {
   window.addEventListener('offline', () => setStatus({ state: 'offline' }));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
-  syncNow();
+  checkSignedIn().then(async (ok) => {
+    if (ok) syncNow();
+    else setStatus({ state: 'signin', error: 'Your sign-in expired.', pending: await countPending() });
+  });
 }
 
 // ---- proposal drafts: start, then check until done ----

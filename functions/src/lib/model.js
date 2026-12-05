@@ -31,7 +31,7 @@ async function draftProposal(body, log = () => {}) {
         method: 'POST',
         signal: ctrl.signal,
         headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: process.env.MODEL || 'claude-sonnet-5-5', max_tokens: 4000, system, messages: [{ role: 'user', content: user }] })
+        body: JSON.stringify({ model: process.env.MODEL || 'claude-sonnet-5-5', max_tokens: Number(process.env.MAX_TOKENS) || 12000, system, messages: [{ role: 'user', content: user }] })
       });
     } catch (e) {
       throw new DraftError(e.name === 'AbortError' ? 'The draft took more than 4 minutes. Try again.' : `Could not reach the AI service (${e.message}).`);
