@@ -72,10 +72,12 @@ table.cat td, table.cat th { padding: 8px 6px; border-bottom: 1px solid var(--li
 table.cat td.num { text-align: right; white-space: nowrap; }
 
 .loader { background: var(--dusk); border-radius: 16px; padding: 32px 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; color: #cfc8e6; font-size: 15px; text-align: center; }
-.cd-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: cd-bounce 1.2s cubic-bezier(.45, 0, .55, 1) infinite; }
-.cd-b2 { animation-delay: .15s; } .cd-b3 { animation-delay: .3s; } .cd-b4 { animation-delay: .45s; }
-@keyframes cd-bounce { 0%, 100% { transform: translateY(0) scaleY(1); } 35% { transform: translateY(-1.6px) scaleY(1.12); } 60% { transform: translateY(0) scaleY(.9); } }
-@media (prefers-reduced-motion: reduce) { .cd-bar { animation: none; } }
+.cd-arc { stroke-dasharray: 100; animation: cd-draw 1.8s ease-in-out infinite; }
+.cd-dot { transform-box: fill-box; transform-origin: center; animation: cd-pop 1.8s ease-in-out infinite; }
+@keyframes cd-draw { 0% { stroke-dashoffset: 100; } 45%, 60% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -100; } }
+@keyframes cd-pop { 0%, 35% { transform: scale(0); } 50% { transform: scale(1.4); } 60%, 80% { transform: scale(1); } 100% { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { .cd-arc { animation: none; stroke-dashoffset: 0; } .cd-dot { animation: cd-breathe 2.4s ease-in-out infinite; } }
+@keyframes cd-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
 .sync { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 999px; border: 0; background: rgba(255,255,255,.1); color: #e3def3; font: 500 13px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
 .sync .dot { width: 8px; height: 8px; border-radius: 50%; background: #9a93b8; }
