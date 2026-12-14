@@ -5,7 +5,7 @@ import { Top } from '../App.jsx';
 
 const FIELDS = [
   ['laborRate', 'Labor rate ($/hour)', 'What you price your time at. Used to turn estimated hours into labor.'],
-  ['designFee', 'Design consult fee ($)', 'Credited toward the job if they go ahead.'],
+  ['designFee', 'Design fee ($)', 'For theaters, media rooms and pre-wire; other walkthroughs are free. Credited toward the job if they go ahead.'],
   ['taxRate', 'Sales tax rate (%)', 'Applied to equipment only. Confirm the rate for each job address.'],
   ['depositPct', 'Deposit (%)', 'Collected to schedule and order equipment.'],
   ['carePlanAnnual', 'Care Plan ($/year)', 'Offered as an optional add-on.'],
