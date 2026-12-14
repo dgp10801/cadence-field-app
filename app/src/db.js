@@ -54,7 +54,7 @@ export const ROOM_PRESETS = [
 
 export const DEFAULT_SETTINGS = {
   laborRate: null,        // effective $/hour you price labor at
-  designFee: null,        // consult fee, credited to the job
+  designFee: null,        // design fee for theaters, media rooms and pre-wire; credited to the job
   taxRate: 8.25,          // % on equipment; confirm per job address
   depositPct: 50,
   carePlanAnnual: null,
