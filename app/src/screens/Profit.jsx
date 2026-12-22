@@ -1,5 +1,5 @@
 import React from 'react';
-import { tiers, money, review } from '../review.js';
+import { tiers, money, review, coverage, depositRates, adjustDeposit } from '../review.js';
 
 export default function Profit({ job, setJob, products, options }) {
   const costs = job.directCosts || {};
@@ -33,6 +33,20 @@ export default function Profit({ job, setJob, products, options }) {
           </label>
         ))}
       </div>
+      <h3>Deposit coverage · internal only</h3>
+      <p className="muted">
+        Compare the deposit alone with dealer costs, supplies and other expenses due before completion.
+        Enter freight or advances below if already budgeted in your costs. Enter 0 if none.
+        This check does not change profit. Each new draft starts at 50% of the pre-tax subtotal.
+      </p>
+      <label className="f">
+        Other upfront expenses excluding equipment and supplies ($)
+        <input type="number" min="0" step="0.01" inputMode="decimal" value={costs.upfront ?? ''}
+          onChange={e => {
+            const upfront = e.target.value;
+            setJob(j => ({ ...j, directCosts: { ...j.directCosts, upfront } }));
+          }} />
+      </label>
       {options && products && (
         <>
           <p className="muted">
@@ -42,7 +56,8 @@ export default function Profit({ job, setJob, products, options }) {
           <div className="margins">
             {tiers.map((t) => {
               const o = options[t],
-                r = review(o, products, costs);
+                r = review(o, products, costs),
+                check = coverage(o, r.breakdown.Equipment, costs.upfront);
               return (
                 <div key={t} className="profit">
                   <h3>{t.toUpperCase()}</h3>
@@ -57,6 +72,26 @@ export default function Profit({ job, setJob, products, options }) {
                       {money(v)}
                     </div>
                   ))}
+                  <label className="f">
+                    {t.toUpperCase()} deposit
+                    <select value={o.depositRate} onChange={e => {
+                      const rate = Number(e.target.value);
+                      setJob(j => ({ ...j, proposal: adjustDeposit(j.proposal, t, rate) }));
+                    }}>
+                      {depositRates.map(rate => <option key={rate} value={rate}>{rate}%</option>)}
+                    </select>
+                  </label>
+                  <div>Due at approval · {money(o.deposit)}</div>
+                  {o.deposit < Math.round(o.subtotal * o.depositRate / 100) && <small>Capped at unpaid balance</small>}
+                  <div role="status" className={check?.gap === 0 ? 'check' : 'check warn'}>
+                    {!check ? (r.breakdown.Equipment == null
+                      ? 'Coverage pending. Check missing dealer costs in Catalog.'
+                      : 'Coverage pending. Confirm other upfront expenses or enter 0.')
+                      : check.gap === 0 ? 'Covers ' + money(check.needed) + ' in upfront costs.'
+                      : money(check.gap) + ' uncovered. ' + (check.suggested
+                        ? 'Recommended deposit ' + check.suggested + '%.'
+                        : 'Even the maximum deposit falls short. Review pricing and payment terms.')}
+                  </div>
                   {r.profit < 0 && <div className="check warn">Below direct cost</div>}
                   {r.warnings.map((w, i) => (
                     <div key={i} className="check warn">

@@ -320,7 +320,7 @@ function ProposalStep({ job, setJob }) {
   const p = job.proposal;
   const settings = useLiveQuery(getSettings, []);
   const revision = useLiveQuery(pricingRevision, []);
-  const current = revision != null && p?.pricingStamp === pricingStamp(job, revision);
+  const current = p?.pricingVersion === 4 && revision != null && p?.pricingStamp === pricingStamp(job, revision);
   const products = useLiveQuery(()=>db.catalog.toArray(), []);
   const canShare = current && p?.ready === true && !!p.options;
   async function pdf(){
@@ -362,9 +362,9 @@ function ProposalStep({ job, setJob }) {
       if(!payload.catalog.some(i=>i.category?.toLowerCase()!=='labor') &&
         !confirm('No priced equipment is available. Continue with a labor-only draft?'))return;
       const out = await draftProposal(payload, { onTick: setSecs });
-      if (out.pricingVersion !== 3) throw new Error('The pricing service needs an update. Keep the previous draft for reference.');
+      if (out.pricingVersion !== 4) throw new Error('The pricing service needs an update. Keep the previous draft for reference.');
       const proposal = {
-        options:out.options, recommended:out.recommended, summary:out.summary, scope:out.scope,
+        pricingVersion: out.pricingVersion, paymentRow: out.paymentRow, options:out.options, recommended:out.recommended, summary:out.summary, scope:out.scope,
         markdown: out.proposalMarkdown, fitChecks: out.fitChecks || [], openQuestions: out.openQuestions || [],
         generatedAt: Date.now(), pricingStamp: pricingStamp(job, version), ready: out.ready
       };

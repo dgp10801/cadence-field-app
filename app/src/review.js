@@ -51,3 +51,36 @@ export function review(option, products, costs) {
   const margin = profit == null ? null : ((100 * profit) / option.subtotal).toFixed(1) + '%';
   return { breakdown, profit, margin, warnings };
 }
+
+// Private review only. Additional advances are the upfront portion of costs already
+// budgeted elsewhere. Do not count them a second time in gross profit.
+export function coverage(option, equipment, extra) {
+  const advances = cents(extra);
+  if (equipment == null || advances == null) return null;
+  const needed = equipment + option.supplies + advances;
+  const gap = Math.max(0, needed - option.deposit);
+  const suggested = depositRates.find(rate => depositFor(option, rate) >= needed);
+  return { needed, gap, suggested };
+}
+
+export const depositRates = Array.from({ length: 11 }, (_, i) => 50 + 5 * i);
+function depositFor(option, rate) {
+  return Math.min(option.outstanding, Math.round(option.subtotal * rate / 100));
+}
+
+// Update only the two payment rows identified by the pricing service.
+// User-entered and model-generated text can contain identical table labels.
+export function adjustDeposit(proposal, tier, rate) {
+  if (!tiers.includes(tier) || !depositRates.includes(rate)) throw Error('Invalid deposit selection');
+  const option = proposal.options[tier];
+  const deposit = depositFor(option, rate);
+  const options = { ...proposal.options, [tier]: {
+    ...option, depositRate: rate, deposit, balance: option.outstanding - deposit,
+  }};
+  const rows = proposal.markdown.split('\n');
+  const index = proposal.paymentRow;
+  const row = (label, key) => '| ' + label + ' | ' + tiers.map(t => money(options[t][key])).join(' | ') + ' |';
+  rows[index] = row('Deposit due at approval', 'deposit');
+  rows[index + 1] = row('Due on completion after deposit', 'balance');
+  return { ...proposal, options, markdown: rows.join('\n') };
+}

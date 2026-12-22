@@ -102,7 +102,7 @@ export async function generate(p, client) {
     ['Equipment tax', 'tax'],
     ['Total', 'total'],
     ['Design payment credited', 'credit'],
-    ['Equipment deposit', 'deposit'],
+    ['Deposit due at approval', 'deposit'],
     ['Due on completion', 'balance'],
   ]) {
     if (key === 'credit' && !options[0].credit) continue;
