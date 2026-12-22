@@ -32,7 +32,7 @@ export default function Settings() {
         {s && (
           <form className="card" onSubmit={save}>
             <h2>Pricing</h2>
-            <p className="muted">The deposit covers equipment. A recorded design payment reduces the balance once. The deposit never exceeds the unpaid total.</p>
+            <p className="muted">The deposit starts at 50% of the pre-tax subtotal. Check upfront costs and adjust each option before sharing. A recorded design payment reduces the balance once. The deposit never exceeds the unpaid total.</p>
             {FIELDS.map(([k, label, hint]) => (
               <label key={k} className="f">{label}
                 <input type="number" inputMode="decimal" step="0.01" min={['laborRate', 'minimumJob', 'helperRate'].includes(k) ? '0.01' : '0'}

@@ -99,10 +99,10 @@ function priceOption(opt, byId, settings, pricing, warnings, tier) {
   const credit = units(pricing.designPaid ?? 0);
   if (credit > total) return incomplete('The design payment exceeds the project total.');
   const outstanding = total - credit;
-  const deposit = Math.min(equipment, outstanding);
+  const deposit = Math.min(Math.round(subtotal / 2), outstanding);
   return { ...result, complete: true, equipment, installer, helper, supplies: input.supplies,
     minimumAdjustment: subtotal - base, services: subtotal - equipment, subtotal, tax, total,
-    credit, outstanding, deposit, balance: outstanding - deposit };
+    credit, outstanding, depositRate: 50, deposit, balance: outstanding - deposit };
 }
 
 module.exports = { TIERS, pricingError, priceOption };

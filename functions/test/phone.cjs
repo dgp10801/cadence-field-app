@@ -71,8 +71,8 @@ async function run() {
     assert.equal(await button('Copy').isEnabled(), true);
     for (const [label, amount] of [
       ['Equipment', '$550.00'], ['Subtotal', '$1,060.00'], ['Total', '$1,104.00'],
-      ['Design payment credited', '$200.00'], ['Deposit (equipment subtotal)', '$550.00'],
-      ['Due on completion after deposit', '$354.00']
+      ['Design payment credited', '$200.00'], ['Deposit due at approval', '$530.00'],
+      ['Due on completion after deposit', '$374.00']
     ]) {
       const row = page.locator('.doc tr').filter({ has: page.getByText(label, { exact: true }) });
       assert.equal(await row.locator('td').nth(1).innerText(), amount);
@@ -83,6 +83,15 @@ async function run() {
     await page.getByLabel('Other direct costs').fill('0');
     assert.equal(await page.locator('.profit strong').first().innerText(),'$300.00');
     assert.equal(await page.getByText(/PoE watts/).count(),3);
+    assert.equal(await page.getByText(/Coverage pending/).count(), 3);
+    await page.getByLabel('Other upfront expenses').fill('150');
+    assert.equal(await page.getByText(/130.00 uncovered. Recommended deposit 65%/).count(), 3);
+    await page.getByRole('combobox',{name:'GOOD deposit'}).selectOption('65');
+    assert.equal(await page.getByText(/Covers .*660.00/).count(), 1);
+    const doc = await page.locator('.doc').innerText();
+    assert.match(doc, /Deposit due at approval\s+\$689.00\s+\$530.00/);
+    assert.match(doc, /Due on completion after deposit\s+\$215.00/);
+    assert.doesNotMatch(doc, /uncovered|dealer cost|upfront|gross profit/i);
     const file = page.waitForEvent('download');
     await button('Save PDF').click();
     assert.equal((await file).suggestedFilename(),'Cadence-Proposal.pdf');

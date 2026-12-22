@@ -40,8 +40,8 @@ function buildProposal(design, catalog, settings, job) {
     md.push(row('Design payment credited', p => usd(p.credit) || '[CREDIT]'));
     md.push(row('Remaining after credit', p => usd(p.outstanding) || '[TOTAL]'));
   }
-  const capped = TIERS.some(t => priced[t].deposit < priced[t].equipment);
-  md.push(row(capped ? 'Deposit (up to equipment subtotal)' : 'Deposit (equipment subtotal)', p => usd(p.deposit) || '[DEPOSIT]'));
+  const paymentRow = md.join('\n').split('\n').length;
+  md.push(row('Deposit due at approval', p => usd(p.deposit) || '[DEPOSIT]'));
   md.push(row('Due on completion after deposit', p => usd(p.balance) || '[BALANCE]'));
   md.push('');
 
@@ -69,7 +69,7 @@ function buildProposal(design, catalog, settings, job) {
     ...(Array.isArray(design.fitChecks) ? design.fitChecks : []).filter((c) => c && c.message).map((c) => ({ level: c.level === 'warn' ? 'warn' : 'ok', message: String(c.message) }))
   ];
   const openQuestions = Array.isArray(design.openQuestions) ? design.openQuestions.map(String) : [];
-  return { pricingVersion: 3, options: priced, recommended: rec, summary: s, scope, ready, proposalMarkdown: md.join('\n'), fitChecks, openQuestions };
+  return { pricingVersion: 4, paymentRow, options: priced, recommended: rec, summary: s, scope, ready, proposalMarkdown: md.join('\n'), fitChecks, openQuestions };
 }
 
 module.exports = { buildProposal };

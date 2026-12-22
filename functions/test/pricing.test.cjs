@@ -25,21 +25,21 @@ test('markup, installer time, helper time and supplies reconcile to the cent', (
   assert.equal(p.subtotal, 101000);
   assert.equal(p.tax, 4000);
   assert.equal(p.total, 105000);
-  assert.equal(p.deposit, p.equipment);
-  assert.equal(p.balance, 55000);
+  assert.equal(p.deposit, 50500);
+  assert.equal(p.balance, 54500);
   assert.ok(build().ready);
 });
 
-test('minimum is applied once before tax, including a labor-only job with no deposit', () => {
+test('minimum is applied once before tax, including a labor-only job with a standard deposit', () => {
   const p = quote({ helperHours: 0, consumables: 0 }, rates, { items: [], laborHours: 1.5 });
   assert.equal(p.total, 30000);
   assert.equal(p.minimumAdjustment, 15000);
-  assert.equal(p.deposit, 0);
-  assert.equal(p.balance, p.total);
+  assert.equal(p.deposit, 15000);
+  assert.equal(p.balance, 15000);
   const low = quote({ helperHours: 0, consumables: 1 }, rates, { ...option, laborHours: 1 }, [{ id: 'a', price: 25 }]);
   assert.equal(low.subtotal, 30000);
   assert.equal(low.tax, 400);
-  assert.equal(low.deposit, 5000);
+  assert.equal(low.deposit, 15000);
 });
 
 test('explicit catalog price wins and fractional hours round once per role', () => {
@@ -69,11 +69,11 @@ test('configured design fee alone never claims a payment or changes a quote', ()
   assert.doesNotMatch(build().proposalMarkdown, /payment credited/);
 });
 
-test('a payment applies once, preserves equipment deposit and reduces the final balance', () => {
+test('a payment applies once, preserves the standard deposit and reduces the final balance', () => {
   const p = quote({ ...job.pricing, designPaid: 200 });
   assert.equal(p.credit, 20000);
-  assert.equal(p.deposit, 50000);
-  assert.equal(p.balance, 35000);
+  assert.equal(p.deposit, 50500);
+  assert.equal(p.balance, 34500);
   assert.equal(p.credit + p.deposit + p.balance, p.total);
   for (const name of ['Dedicated Theater', 'Media Room', 'Pre-Drywall Design']) {
     const result = buildProposal(design, catalog, rates, { discovery: { packages: [name] }, pricing: { ...job.pricing, designPaid: 200 } });
@@ -127,8 +127,8 @@ test('draft worker passes trusted job inputs into the calculator', async t => {
     ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(design) }] })
   }));
   const result = await draftProposal({ job, settings: rates, catalog });
-  assert.equal(result.pricingVersion, 3);
+  assert.equal(result.pricingVersion, 4);
   assert.equal(result.ready, true);
-  assert.match(result.proposalMarkdown, /Deposit \(equipment subtotal\) \| \$500\.00/);
+  assert.match(result.proposalMarkdown, /Deposit due at approval \| \$505\.00/);
   assert.match(result.proposalMarkdown, /\$1,050\.00/);
 });
