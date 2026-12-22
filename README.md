@@ -60,3 +60,32 @@ After release approval, update the Functions backend and the PWA together. Use t
 ## Next versions
 
 Voice notes with transcription, photos sent to the model, design calculators, install checklists and handoff sheets, and customer e-signature.
+
+## Quote workflow
+
+Start in Catalog. Review the optional manufacturer references, then apply the selection.
+Existing matching entries are skipped. Verify each model, authorization, price per selling
+unit, availability and specs before use. The references contain no distributor records.
+Public model references include [UniFi](https://techspecs.ui.com/),
+[Sonos](https://www.sonos.com/en-us/shop), [Denon](https://www.denon.com/en-us/category/av-receivers/),
+[Klipsch](https://www.klipsch.com/reference-premiere-speaker-series) and
+[Epson](https://epson.com/home-theater-3lcd-hd-4k-projectors).
+
+Export a backup first. Import authorized JSON backups or UTF-8 CSV using the provided headers.
+Use plain USD numbers. Omit columns to preserve data on update. Blank cost or price clears it.
+Review matches by ID, supplier and SKU, brand and model within supplier, or name within supplier.
+Conflicts and batches above the 500-product catalog limit stop before saving.
+Avoid simultaneous edits on other devices because cloud sync replaces the full catalog.
+Never use restricted portal data. The design service receives eligible product names,
+specs and selling prices. Keep private supplier information out of customer-facing fields.
+
+Enter installer and helper costs separately from billing rates. Include all travel costs
+in the trip estimate. Direct costs are internal and sync with the walkthrough. Compare
+pre-tax sales with equipment, labor, travel, pass-through supplies and other direct costs.
+Missing inputs leave profit pending. Compare listed capacity by option, then confirm
+per-room routing, per-port power, speaker loads and compatibility manually.
+Review the customer PDF before sharing it. Standard PDF fonts support Western Latin text.
+Reopen Field after updating both Azure Functions and the PWA. Regenerate prior drafts.
+
+Run the Node and browser tests as above and run `node app/check.mjs` after installing app
+dependencies. The optional first argument writes a fictional example PDF locally.

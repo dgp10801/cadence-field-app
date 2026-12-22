@@ -1,3 +1,4 @@
+import Profit from './Profit.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { marked } from 'marked';
@@ -307,7 +308,7 @@ async function pricingRevision() {
 }
 
 function pricingStamp(job, revision) {
-  return JSON.stringify([job.pricing || {}, job.discovery.packages, revision]);
+  return JSON.stringify([job.pricing || {}, job.discovery, job.client, job.rooms, revision]);
 }
 
 function ProposalStep({ job, setJob }) {
@@ -320,7 +321,22 @@ function ProposalStep({ job, setJob }) {
   const settings = useLiveQuery(getSettings, []);
   const revision = useLiveQuery(pricingRevision, []);
   const current = revision != null && p?.pricingStamp === pricingStamp(job, revision);
-  const canShare = current && p?.ready === true;
+  const products = useLiveQuery(()=>db.catalog.toArray(), []);
+  const canShare = current && p?.ready === true && !!p.options;
+  async function pdf(){
+    try {
+      const { generate } = await import('../proposal.js');
+      const bytes = await generate(p,job.client);
+      const stored = await db.jobs.get(job.id);
+      if(!stored || stored.deleted || stored.proposal?.generatedAt !== p.generatedAt ||
+        p.pricingStamp !== pricingStamp(stored,await pricingRevision()))throw Error('Reopen the current draft before downloading.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], {type:'application/pdf'}));
+      a.download = 'Cadence-Proposal.pdf';
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    } catch(e){setErr(e.message)}
+  }
 
 
   async function draft() {
@@ -335,16 +351,20 @@ function ProposalStep({ job, setJob }) {
       if (!(rates.minimumJob > 0) || !(rates.laborRate > 0) || rates.taxRate == null) {
         throw new Error('Confirm the minimum, labor rate and tax rate in Settings first.');
       }
+      if(catalog.length>500)throw Error('Reduce the catalog to 500 products before drafting.');
       const pricing = { ...job.pricing };
       if (!pricing.designPaid) pricing.designPaid = 0;
       const payload = {
         job: { client: job.client, discovery: job.discovery, pricing, rooms: job.rooms.map((r, i) => ({ ...r, photoCount: photoCounts[i] })) },
-        catalog: catalog.map(({ id, category, name, specs, cost, price }) => ({ id, category, name, specs, cost, price })),
+        catalog: catalog.filter(i=>i.price!=null || (i.cost!=null && (pricing.markupPct!=='' && pricing.markupPct!=null || rates.hardwareMarkupPct!=null))).map(({ id, category, name, specs, cost, price }) => ({ id, category, name, specs, cost, price })),
         settings: rates
       };
+      if(!payload.catalog.some(i=>i.category?.toLowerCase()!=='labor') &&
+        !confirm('No priced equipment is available. Continue with a labor-only draft?'))return;
       const out = await draftProposal(payload, { onTick: setSecs });
-      if (out.pricingVersion !== 2) throw new Error('The pricing service needs an update. Keep the previous draft for reference.');
+      if (out.pricingVersion !== 3) throw new Error('The pricing service needs an update. Keep the previous draft for reference.');
       const proposal = {
+        options:out.options, recommended:out.recommended, summary:out.summary, scope:out.scope,
         markdown: out.proposalMarkdown, fitChecks: out.fitChecks || [], openQuestions: out.openQuestions || [],
         generatedAt: Date.now(), pricingStamp: pricingStamp(job, version), ready: out.ready
       };
@@ -389,6 +409,7 @@ function ProposalStep({ job, setJob }) {
         {err && err !== 'signin' && <div className="check warn" role="alert">{err}</div>}
       </section>
       {busy && <Loader label={`Drafting your proposal${secs ? ` · ${secs}s` : ''}. It saves to this walkthrough when it's done.`} />}
+      <Profit job={job} setJob={setJob} products={products} options={canShare?p.options:null} />
       {p && !busy && (
         <>
           {(p.fitChecks.length > 0 || p.openQuestions.length > 0) && (
@@ -402,6 +423,7 @@ function ProposalStep({ job, setJob }) {
           <section className="card">
             <div className="row">
               <h2 className="grow">Draft</h2>
+              <button disabled={!canShare} className="btn pri" onClick={pdf}>Save PDF</button>
               <button disabled={!canShare} className="btn ghost" onClick={copy}>Copy</button>
               <button disabled={!canShare} className="btn ghost" onClick={download}>Download</button>
             </div>

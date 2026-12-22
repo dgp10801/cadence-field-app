@@ -127,7 +127,7 @@ test('draft worker passes trusted job inputs into the calculator', async t => {
     ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(design) }] })
   }));
   const result = await draftProposal({ job, settings: rates, catalog });
-  assert.equal(result.pricingVersion, 2);
+  assert.equal(result.pricingVersion, 3);
   assert.equal(result.ready, true);
   assert.match(result.proposalMarkdown, /Deposit \(equipment subtotal\) \| \$500\.00/);
   assert.match(result.proposalMarkdown, /\$1,050\.00/);

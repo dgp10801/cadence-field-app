@@ -69,7 +69,7 @@ function buildProposal(design, catalog, settings, job) {
     ...(Array.isArray(design.fitChecks) ? design.fitChecks : []).filter((c) => c && c.message).map((c) => ({ level: c.level === 'warn' ? 'warn' : 'ok', message: String(c.message) }))
   ];
   const openQuestions = Array.isArray(design.openQuestions) ? design.openQuestions.map(String) : [];
-  return { pricingVersion: 2, ready, proposalMarkdown: md.join('\n'), fitChecks, openQuestions };
+  return { pricingVersion: 3, options: priced, recommended: rec, summary: s, scope, ready, proposalMarkdown: md.join('\n'), fitChecks, openQuestions };
 }
 
 module.exports = { buildProposal };
