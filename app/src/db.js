@@ -56,7 +56,8 @@ export const DEFAULT_SETTINGS = {
   laborRate: null,        // effective $/hour you price labor at
   designFee: null,        // design fee for theaters, media rooms and pre-wire; credited to the job
   taxRate: 8.25,          // % on equipment; confirm per job address
-  depositPct: 50,
+  helperRate: null,      // amount billed per helper hour
+  minimumJob: null,      // minimum before equipment tax
   carePlanAnnual: null,
   hardwareMarkupPct: null // used only when an item has a cost but no price
 };
@@ -79,6 +80,7 @@ export function newJob() {
       people: '',
       timing: ''
     },
+    pricing: {},
     rooms: [],
     proposal: null,
     dirty: 1

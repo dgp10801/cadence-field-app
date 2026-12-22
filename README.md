@@ -5,7 +5,7 @@ Installable web app (PWA) for Cadence Home Technology walkthroughs: client detai
 - `app/` – React + Vite PWA, deployed by the Static Web App workflow. Works offline: everything saves on the device first.
 - `functions/` – Azure Function App, linked to the Static Web App as its `/api` backend:
   - **Sync**: jobs, photos, catalog and settings in one storage account, so everyone signed in shares the same walkthroughs and prices. Latest save wins, per job.
-  - **Drafts**: the phone starts a draft and checks back every few seconds; a queue-triggered worker calls the model, so drafts can take minutes. The model picks items, quantities and hours; the code does all pricing.
+  - **Drafts**: the phone starts a draft and checks back every few seconds; a queue-triggered worker calls the model, so drafts can take minutes. The model picks items, quantities and hours; the code does all pricing with the job and shared settings.
 - `infra/` – Cloud Shell scripts to create and deploy the backend.
 
 ## Setup (one time)
@@ -42,8 +42,20 @@ Installable web app (PWA) for Cadence Home Technology walkthroughs: client detai
 ## Notes
 
 - The badge in the top bar shows sync state; tap it to sync now. Walkthroughs made offline upload when the phone is back online.
-- Fill in the **Catalog** (cost, price, key specs) and **Settings** (labor rate, fees, tax, deposit) before your first real draft. Items without a price show as `[PRICE]`.
+- Fill in the **Catalog** (cost, price, key specs) and **Settings** (installer and helper rates, minimum, design fee, tax and markup) before your first real draft. Items without a price show as `[PRICE]`.
 - Logs: turn on Application Insights for the Function App.
+
+## Pricing and rollout
+
+Run `node --test functions/test/*.test.cjs` at the repository root. The proposal checks workflow also builds the app and tests a phone walkthrough using simulated network routes. All fixtures use synthetic rates.
+
+After release approval, update the Functions backend and the PWA together. Use the existing separate deployment steps above. A version mismatch prevents new quotes from using outdated pricing. Reopen installed apps after the update. Existing drafts remain readable and need to be regenerated before sharing. To roll back, restore both prior versions together.
+
+1. Confirm the shared rates, minimum and equipment tax input in Settings before the first new draft. Use the customer billing rate for helpers. Existing percentage-deposit values are ignored.
+2. On Proposal, enter helper hours and consumables outside the equipment list, including explicit zeros. Leave installer hours blank to estimate or enter a known allowance. Override individual tiers as needed. Customer prices take precedence over cost plus markup. Job markup takes precedence over the shared default.
+3. Check the package selection in Discovery. For a theater, media room or pre-wire job, record only the design payment already received. The configured design fee is a shortcut. Changing it does not alter a recorded payment.
+4. Review each option. Equipment plus labor and supplies is floored at the job minimum before equipment tax. The deposit covers the equipment subtotal up to the remaining amount owed. The design payment and deposit each reduce the final balance once. Verify tax inputs and scope before sending.
+5. Correct unresolved pricing checks and draft again. Copy and download are disabled on incomplete drafts or after pricing, package, catalog or rate changes.
 
 ## Next versions
 
