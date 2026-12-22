@@ -26,9 +26,12 @@ async function run() {
         return route.fulfill({ json: { ok: true, draftId: 'fixture' } });
       }
       if (path === '/api/drafts/fixture') {
-        const option = { laborHours: 8, items: [{ catalogId: 'demo', qty: 1 }] };
+        const item = payload.catalog.find(x=>x.name==='Demo item');
+        assert.ok(item);
+        assert.equal(payload.catalog.length,1);
+        const option = { laborHours: 8, items: [{ catalogId: item.id, qty: 1 }] };
         const design = { options: { good: option, better: option, best: option } };
-        const result = buildProposal(design, [{ id: 'demo', name: 'Demo item', cost: 500 }], payload.settings, payload.job);
+        const result = buildProposal(design, payload.catalog, payload.settings, payload.job);
         return route.fulfill({ json: { status: 'done', result } });
       }
       if (path.startsWith('/api/')) return route.fulfill({ json: { ok: true, jobs: [], serverTime: Date.now() } });
@@ -44,6 +47,16 @@ async function run() {
     await button('Save').click();
     await page.getByText('Saved. Syncing to everyone.').waitFor();
     await page.getByRole('link', { name: 'Back' }).click();
+    await page.getByRole('link', {name:'Catalog',exact:true}).click();
+    await button('Review 41 starter models').click();
+    await button('Apply changes').click();
+    await page.getByText(/Saved .* products/).waitFor();
+    await page.locator('input[type=file]').setInputFiles({
+      name:'catalog.csv', mimeType:'text/csv', buffer:Buffer.from('name,cost,watts\nDemo item,500,20')
+    });
+    await button('Apply changes').click();
+    await page.getByText('Saved 1 product.').waitFor();
+    await page.getByRole('link', {name:'Back'}).click();
     await button('+ New walkthrough').click();
     await button('Discovery').click();
     await button('Media Room').click();
@@ -64,7 +77,17 @@ async function run() {
       const row = page.locator('.doc tr').filter({ has: page.getByText(label, { exact: true }) });
       assert.equal(await row.locator('td').nth(1).innerText(), amount);
     }
+    await page.getByLabel('Installer cost per hour').fill('40');
+    await page.getByLabel('Helper cost per hour').fill('20');
+    await page.getByLabel('Travel cost').fill('50');
+    await page.getByLabel('Other direct costs').fill('0');
+    assert.equal(await page.locator('.profit strong').first().innerText(),'$300.00');
+    assert.equal(await page.getByText(/PoE watts/).count(),3);
+    const file = page.waitForEvent('download');
+    await button('Save PDF').click();
+    assert.equal((await file).suggestedFilename(),'Cadence-Proposal.pdf');
     await page.getByLabel('All options Helper hours').fill('3');
+    assert.equal(await button('Save PDF').isDisabled(),true);
     assert.equal(await button('Download').isDisabled(), true);
     assert.equal(await button('Copy').isDisabled(), true);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

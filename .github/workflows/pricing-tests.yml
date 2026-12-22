@@ -22,6 +22,7 @@ jobs:
         run: |
           npm ci --prefix app --ignore-scripts --no-audit --no-fund
           npm run build --prefix app
+          node app/check.mjs
       - name: Test a phone walkthrough with simulated services
         run: |
           npm install --prefix "$RUNNER_TEMP/phone-check" --ignore-scripts --no-audit --no-fund playwright-core@1.55.1

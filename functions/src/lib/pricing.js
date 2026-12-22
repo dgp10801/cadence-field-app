@@ -81,7 +81,7 @@ function priceOption(opt, byId, settings, pricing, warnings, tier) {
     const qty = Number(it.qty);
     if (!Number.isSafeInteger(qty) || qty < 1 || qty > 10000) return incomplete('Check item quantities.');
     const unit = unitPrice(item, markup);
-    lines.push({ name: item.name, qty, unit, total: unit == null ? null : unit * qty });
+    lines.push({ catalogId: item.id, name: item.name, qty, unit, total: unit == null ? null : unit * qty });
   }
   if (lines.some(l => l.unit == null)) return incomplete('Check product prices and hardware markup.');
   if (hours == null) return incomplete('Installer hours are missing or invalid.');
