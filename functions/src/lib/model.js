@@ -1,6 +1,7 @@
 // Calls the model and turns its compact design into a priced proposal.
 
 const { buildPrompt, parseModelJson, cleanCatalog } = require('./prompt');
+const { pricingError } = require('./pricing');
 const { buildProposal } = require('./build');
 
 const TIMEOUT_MS = 4 * 60 * 1000; // background worker, so minutes are fine
@@ -19,6 +20,8 @@ function explain(status, detail) {
 }
 
 async function draftProposal(body, log = () => {}) {
+  const error = pricingError(body.settings || {}, body.job);
+  if (error) throw new DraftError(error);
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new DraftError('The AI key is not configured yet (ANTHROPIC_API_KEY on the Function App).');
   const { system, user } = buildPrompt(body);
@@ -45,7 +48,7 @@ async function draftProposal(body, log = () => {}) {
     if (data.stop_reason === 'max_tokens') throw new DraftError('The draft came back cut off (too long). Try again with shorter notes.');
     const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
     try {
-      return buildProposal(parseModelJson(text), cleanCatalog(body.catalog || []), body.settings || {});
+      return buildProposal(parseModelJson(text), cleanCatalog(body.catalog || []), body.settings, body.job);
     } catch (e) {
       log(`Could not parse model output: ${e.message} :: ${text.slice(0, 300)}`);
       throw new DraftError('The AI answered in an unexpected format. Try again.');

@@ -1,0 +1,28 @@
+name: Proposal checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test functions/test/*.test.cjs
+      - name: Build the Field app
+        run: |
+          npm ci --prefix app --ignore-scripts --no-audit --no-fund
+          npm run build --prefix app
+      - name: Test a phone walkthrough with simulated services
+        run: |
+          npm install --prefix "$RUNNER_TEMP/phone-check" --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+          NODE_PATH="$RUNNER_TEMP/phone-check/node_modules" node functions/test/phone.cjs

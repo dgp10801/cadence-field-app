@@ -6,6 +6,7 @@
 const { app } = require('@azure/functions');
 const crypto = require('crypto');
 const store = require('../lib/store');
+const { pricingError } = require('../lib/pricing');
 const { requireField, validId } = require('../lib/auth');
 const { draftProposal, DraftError } = require('../lib/model');
 
@@ -18,6 +19,8 @@ app.http('draftsStart', {
     let body;
     try { body = await request.json(); } catch { return { status: 400, jsonBody: { ok: false, error: 'Invalid request.' } }; }
     if (!body || !body.job || !Array.isArray(body.catalog)) return { status: 400, jsonBody: { ok: false, error: 'Missing job or catalog.' } };
+    const error = pricingError(body.settings || {}, body.job);
+    if (error) return { status: 400, jsonBody: { ok: false, error } };
     const id = crypto.randomUUID();
     const now = Date.now();
     await store.putJson(`drafts/${id}-req.json`, body);

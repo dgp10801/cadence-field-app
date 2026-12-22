@@ -5,9 +5,10 @@ import { Top } from '../App.jsx';
 
 const FIELDS = [
   ['laborRate', 'Labor rate ($/hour)', 'What you price your time at. Used to turn estimated hours into labor.'],
+  ['helperRate', 'Helper billing rate ($/hour)', 'Customer rate for a second installer. Required when helper hours are used.'],
+  ['minimumJob', 'Minimum job price ($)', 'Applied once to the entire project before equipment tax.'],
   ['designFee', 'Design fee ($)', 'For theaters, media rooms and pre-wire; other walkthroughs are free. Credited toward the job if they go ahead.'],
   ['taxRate', 'Sales tax rate (%)', 'Applied to equipment only. Confirm the rate for each job address.'],
-  ['depositPct', 'Deposit (%)', 'Collected to schedule and order equipment.'],
   ['carePlanAnnual', 'Care Plan ($/year)', 'Offered as an optional add-on.'],
   ['hardwareMarkupPct', 'Hardware markup (%)', 'Only used for catalog items that have a cost but no price.']
 ];
@@ -31,9 +32,12 @@ export default function Settings() {
         {s && (
           <form className="card" onSubmit={save}>
             <h2>Pricing</h2>
+            <p className="muted">The deposit covers equipment. A recorded design payment reduces the balance once. The deposit never exceeds the unpaid total.</p>
             {FIELDS.map(([k, label, hint]) => (
               <label key={k} className="f">{label}
-                <input inputMode="decimal" value={s[k] ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} />
+                <input type="number" inputMode="decimal" step="0.01" min={['laborRate', 'minimumJob', 'helperRate'].includes(k) ? '0.01' : '0'}
+                  max={k === 'taxRate' ? '100' : '99999999.99'} required={['laborRate', 'minimumJob', 'taxRate'].includes(k)}
+                  value={s[k] ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} />
                 <span className="muted" style={{ fontWeight: 400 }}>{hint}</span>
               </label>
             ))}

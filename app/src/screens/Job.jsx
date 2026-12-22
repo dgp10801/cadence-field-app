@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { marked } from 'marked';
-import { db, uid, PACKAGES, ROOM_PRESETS, getSettings } from '../db.js';
+import { db, uid, PACKAGES, ROOM_PRESETS, getSettings, getMeta } from '../db.js';
 import { Top, useOnline, Loader } from '../App.jsx';
 import { syncSoon, draftProposal, AuthError, signIn } from '../sync.js';
 
@@ -231,6 +231,85 @@ function Room({ jobId, room, update, remove, touch }) {
   );
 }
 
+const pricingFields = [
+  ['installerHours', 'Installer hours', 'Estimate'],
+  ['helperHours', 'Helper hours', 'Required'],
+  ['consumables', 'Supplies ($)', 'Required']
+];
+
+function JobPricing({ job, setJob, settings, busy }) {
+  const pricing = job.pricing || {};
+  const complex = job.discovery.packages.some(p => ['Media Room', 'Dedicated Theater', 'Pre-Drywall Design'].includes(p));
+  function change(key, value, tier) {
+    setJob(j => {
+      const current = j.pricing || {};
+      const fields = tier ? { [tier]: { ...current[tier], [key]: value } } : { [key]: value };
+      return { ...j, pricing: { ...current, ...fields } };
+    });
+  }
+  function fields(tier) {
+    const values = tier ? pricing[tier] || {} : pricing;
+    return (
+      <div className="grid3">
+        {pricingFields.map(([key, label, hint]) => (
+          <F key={key} label={label}>
+            <input type="number" min="0" step="0.01" inputMode="decimal" disabled={busy}
+              aria-label={(tier || 'All options') + ' ' + label}
+              placeholder={tier ? pricing[key] || hint : hint} value={values[key] ?? ''}
+              onChange={e => change(key, e.target.value, tier)} />
+          </F>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <section className="card">
+      <h2>Job pricing</h2>
+      <p className="muted">Enter helper hours and supplies outside the equipment list. Use 0 for none. Leave installer hours blank for an estimate.</p>
+      {fields()}
+      <F label="Job markup for unpriced equipment (%)">
+        <input type="number" inputMode="decimal" min="0" step="0.01" disabled={busy}
+          value={pricing.markupPct ?? ''} placeholder={settings?.hardwareMarkupPct == null ? 'Use catalog prices' : 'Default ' + settings.hardwareMarkupPct + '%'}
+          onChange={e => change('markupPct', e.target.value)} />
+      </F>
+      <span className="muted">Only affects items with a cost and no customer price.</span>
+      <details>
+        <summary>Adjust individual options</summary>
+        <p className="muted">Blank fields use the job values above.</p>
+        {['good', 'better', 'best'].map(tier => (
+          <div key={tier} style={{ marginTop: 12 }}>
+            <h3>{tier[0].toUpperCase() + tier.slice(1)}</h3>
+            {fields(tier)}
+          </div>
+        ))}
+      </details>
+      {(complex || Number(pricing.designPaid) > 0) && (
+        <>
+          <F label="Design payment already received ($)">
+            <input type="number" inputMode="decimal" min="0" step="0.01" disabled={busy}
+              value={pricing.designPaid ?? ''} placeholder="0"
+              onChange={e => change('designPaid', e.target.value)} />
+          </F>
+          <span className="muted">Only enter money received. A blank field gives no credit.</span>
+          {complex && Number(settings?.designFee) > 0 &&
+            <button type="button" disabled={busy} className="btn ghost" onClick={() => change('designPaid', String(settings.designFee))}>
+              Record ${Number(settings.designFee).toFixed(2)} already paid
+            </button>}
+        </>
+      )}
+      <a href="#/settings">Review rates and job minimum</a>
+    </section>
+  );
+}
+
+async function pricingRevision() {
+  return Promise.all([getMeta('settingsUpdatedAt', 0), getMeta('catalogUpdatedAt', 0)]);
+}
+
+function pricingStamp(job, revision) {
+  return JSON.stringify([job.pricing || {}, job.discovery.packages, revision]);
+}
+
 function ProposalStep({ job, setJob }) {
   const online = useOnline();
   const [busy, setBusy] = useState(false);
@@ -238,22 +317,37 @@ function ProposalStep({ job, setJob }) {
   const [toast, setToast] = useState('');
   const [secs, setSecs] = useState(0);
   const p = job.proposal;
+  const settings = useLiveQuery(getSettings, []);
+  const revision = useLiveQuery(pricingRevision, []);
+  const current = revision != null && p?.pricingStamp === pricingStamp(job, revision);
+  const canShare = current && p?.ready === true;
+
 
   async function draft() {
     setBusy(true); setErr(''); setSecs(0);
     try {
-      const [catalog, settings, photoCounts] = await Promise.all([
+      const [catalog, rates, version, photoCounts] = await Promise.all([
         db.catalog.toArray(),
         getSettings(),
+        pricingRevision(),
         Promise.all(job.rooms.map((r) => db.photos.where('roomId').equals(r.id).filter((x) => !x.deleted).count()))
       ]);
+      if (!(rates.minimumJob > 0) || !(rates.laborRate > 0) || rates.taxRate == null) {
+        throw new Error('Confirm the minimum, labor rate and tax rate in Settings first.');
+      }
+      const pricing = { ...job.pricing };
+      if (!pricing.designPaid) pricing.designPaid = 0;
       const payload = {
-        job: { client: job.client, discovery: job.discovery, rooms: job.rooms.map((r, i) => ({ ...r, photoCount: photoCounts[i] })) },
+        job: { client: job.client, discovery: job.discovery, pricing, rooms: job.rooms.map((r, i) => ({ ...r, photoCount: photoCounts[i] })) },
         catalog: catalog.map(({ id, category, name, specs, cost, price }) => ({ id, category, name, specs, cost, price })),
-        settings
+        settings: rates
       };
       const out = await draftProposal(payload, { onTick: setSecs });
-      const proposal = { markdown: out.proposalMarkdown, fitChecks: out.fitChecks || [], openQuestions: out.openQuestions || [], generatedAt: Date.now() };
+      if (out.pricingVersion !== 2) throw new Error('The pricing service needs an update. Keep the previous draft for reference.');
+      const proposal = {
+        markdown: out.proposalMarkdown, fitChecks: out.fitChecks || [], openQuestions: out.openQuestions || [],
+        generatedAt: Date.now(), pricingStamp: pricingStamp(job, version), ready: out.ready
+      };
       // Save straight to the device too, in case they left this screen while it drafted.
       await db.jobs.update(job.id, { status: 'proposal', proposal, updatedAt: Date.now(), dirty: 1 });
       setJob((j) => ({ ...j, status: 'proposal', proposal }));
@@ -278,6 +372,7 @@ function ProposalStep({ job, setJob }) {
 
   return (
     <>
+      <JobPricing job={job} setJob={setJob} settings={settings} busy={busy} />
       <section className="card">
         <h2>Proposal</h2>
         <p className="muted">Drafts good, better and best options from your catalog and pricing, checks that the products fit what you found, and lists anything still missing. Review every price and model before sending.</p>
@@ -307,9 +402,12 @@ function ProposalStep({ job, setJob }) {
           <section className="card">
             <div className="row">
               <h2 className="grow">Draft</h2>
-              <button className="btn ghost" onClick={copy}>Copy</button>
-              <button className="btn ghost" onClick={download}>Download</button>
+              <button disabled={!canShare} className="btn ghost" onClick={copy}>Copy</button>
+              <button disabled={!canShare} className="btn ghost" onClick={download}>Download</button>
             </div>
+            {!canShare && <div className="check warn" role="status">{current
+              ? 'Review the missing prices or quantities above and draft again before sharing.'
+              : 'This draft predates the current pricing. Draft again before sharing.'}</div>}
             <div className="doc" dangerouslySetInnerHTML={{ __html: marked.parse(p.markdown || '') }} />
             <span className="muted">Drafted {new Date(p.generatedAt).toLocaleString()}</span>
           </section>
